@@ -157,6 +157,8 @@
 //! answers a notice from clackatoo, `echo:` and what it says, only once
 //! FILE is there, reading on meanwhile. With `--no-managed-mcp`, it says
 //! it can't keep its own MCP servers out, as upstream's adapters can't.
+//! With `--codex-steering`, it says it's Codex's adapter as clackatoo
+//! pins it, which steers; `--codex-version=V` has it say version V.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -1014,7 +1016,7 @@ impl Fake {
                         json!({ "close": {}, "resume": {} })
                     },
                 },
-                "agentInfo": if std::env::args().any(|a| a == "--codex-steering") { json!({ "name": "@agentclientprotocol/codex-acp", "version": "2.2.2+clackatoo.1" }) } else if std::env::args().any(|a| a == "--steering") { json!({ "name": "@agentclientprotocol/claude-agent-acp", "version": "0.98.0" }) } else { json!({ "name": "fake-agent", "version": "0" }) },
+                "agentInfo": if std::env::args().any(|a| a == "--codex-steering") { json!({ "name": "@agentclientprotocol/codex-acp", "version": std::env::args().find_map(|a| a.strip_prefix("--codex-version=").map(str::to_owned)).unwrap_or_else(|| "2.12.1+clackatoo.1".to_owned()) }) } else if std::env::args().any(|a| a == "--steering") { json!({ "name": "@agentclientprotocol/claude-agent-acp", "version": "0.98.0" }) } else { json!({ "name": "fake-agent", "version": "0" }) },
                 "_meta": { "clackatoo":{"managedMcp":!std::env::args().any(|a| a == "--no-managed-mcp")}, "steering": { "supported": std::env::args().any(|a| a == "--steering" || a == "--codex-steering") } },
                 "authMethods": [],
             }),

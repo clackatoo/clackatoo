@@ -3452,7 +3452,10 @@ mod tests {
     fn an_earlier_patch_level_kept_through_an_upgrade_isnt_taken_over() {
         let dir = tempfile::tempdir().unwrap();
         let (mut daemon, _) = codex_daemon(dir.path());
-        let kept = start_stock_codex(&mut daemon, "--codex-steering --no-managed-mcp");
+        let kept = start_stock_codex(
+            &mut daemon,
+            "--codex-steering --codex-version=2.12.1+clackatoo.0 --no-managed-mcp",
+        );
         let mut fds = crate::handover::Fds::default();
         let mut live = daemon.hand_over_agents(&[kept], &[], &mut fds);
         assert_eq!(live.agents.len(), 1);
@@ -3479,7 +3482,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut daemon, id) = codex_daemon(dir.path());
         let agents_dir = dir.path().join("agents");
-        let earlier = agents_dir.join("codex-2.2.2+clackatoo.1");
+        let earlier = agents_dir.join("codex-2.12.1+clackatoo.0");
         script(
             &earlier.join("codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js"),
             "exit 1",
@@ -3509,7 +3512,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut daemon, id) = codex_daemon(dir.path());
         script(&dir.path().join("bin/npm"), "exit 1");
-        let earlier = dir.path().join("agents/codex-2.2.2+clackatoo.1");
+        let earlier = dir.path().join("agents/codex-2.12.1+clackatoo.0");
         script(
             &earlier.join("codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js"),
             "changed",

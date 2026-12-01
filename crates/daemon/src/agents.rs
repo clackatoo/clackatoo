@@ -1680,7 +1680,7 @@ url = "https://mcp.sentry.dev/mcp"
         };
         let codex = known("codex").unwrap();
         let spec = config.find("codex").unwrap();
-        let from = earlier(&agents, codex, &["1"]).remove(0);
+        let from = earlier(&agents, codex, &["0"]).remove(0);
         let [old_program, old_staged] = codex_patch::outputs(&from);
         program(&old_program);
         fs::write(&old_staged, "half written").unwrap();
@@ -1748,10 +1748,13 @@ url = "https://mcp.sentry.dev/mcp"
         };
         let codex = known("codex").unwrap();
         let spec = config.find("codex").unwrap();
-        let from = earlier(&agents, codex, &["1"]).remove(0);
+        let from = earlier(&agents, codex, &["0"]).remove(0);
         assert_eq!(config.start(&spec), Start::Upgrade(codex));
         let why = upgrade(&agents, codex, &[]).unwrap_err();
-        assert!(why.contains("differs from the pinned"), "{why}");
+        assert!(
+            why.contains("differs from the one clackatoo's patch was made for"),
+            "{why}"
+        );
         assert!(!install_dir(&agents, codex).exists());
         assert!(!agents.join(format!(".codex-{}", codex.version)).exists());
         assert!(from.exists(), "untouched");
