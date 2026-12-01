@@ -1,35 +1,35 @@
-# Codex steering backport
+# Codex adapter patch
 
-The dependency remains the locked upstream `@agentclientprotocol/codex-acp@2.2.2`.
-Its idle steering fallback starts a turn without a host-owned completion response
-([upstream issue #440](https://github.com/agentclientprotocol/codex-acp/issues/440)).
-The parser and delivery snippets backport the `promptRequired` contract from
-[PR #593](https://github.com/agentclientprotocol/codex-acp/pull/593), including
-returning promptly while the original prompt waits for approval. The snippets
-are derived from Apache-2.0 upstream code.
+The dependency is the locked upstream `@agentclientprotocol/codex-acp@2.12.1`,
+which bundles Codex 0.172.0. Upstream now has the host-owned idle steering
+contract (`_meta.steering.idleBehavior: "promptRequired"`,
+[PR #593](https://github.com/agentclientprotocol/codex-acp/pull/593)) that
+clackatoo backported to 2.2.2, so nothing of steering is patched any more.
 
-`src/agents/codex_steering.rs` checks the exact upstream bundle SHA-256, leaves it
-intact, and atomically installs a neighbouring `clackatoo.js` entry point. The
-separate install directory and protocol identity are `2.2.2+clackatoo.2`.
-Unmodified PATH/custom adapters do not gain native steering merely by advertising
-support. Installation work happens on the existing installer worker.
+What's left is managed MCP. Unless a chat may use the provider's own MCP
+servers (`_meta.clackatoo.nativeMcp` on its session request, or
+`CLACKATOO_NATIVE_MCP` for the process), `src/agents/codex_patch.rs` edits
+upstream's own `createSessionConfig` so a session's config disables every MCP
+server Codex's config layers define, and its app connectors, and enables only
+the servers clackatoo hands it. Each of the four places calling it passes the
+chat's choice through, and the version the adapter reports becomes
+`2.12.1+clackatoo.1`, which the daemon checks before trusting it to keep the
+provider's servers out, to steer, and to fork at a message.
 
-`node steering-test.mjs [prepared-bundle.js]` tests the contract without calling
-a model; with a bundle argument it extracts and tests the installed methods.
-The Rust suite invokes the same test. The ignored `prepare_the_pinned_adapter`
-test verifies/prepares an installed bundle named by `CLACKATOO_CODEX_BACKPORT_DIR`.
+`codex_patch.rs` checks the exact upstream bundle's SHA-256, leaves it intact,
+and atomically installs a neighbouring `clackatoo.js` entry point; each edit
+must match exactly as often as expected, or nothing is published. Installation
+work happens on the existing installer worker.
 
-When upstream releases this contract, remove the backport and pin the verified
-upstream version in both the runtime and the native-steering allowlist. Do not
-loosen the source hash check to accommodate a different bundle.
+`session-config.js` is upstream's `createSessionConfig`, verbatim (Apache-2.0).
+The Rust test `managed_mcp_patch_contract` makes the same edits to it and runs
+`node managed-mcp-test.mjs` on the result, against fakes of what it calls,
+without calling a model. The ignored `prepare_the_pinned_adapter` test
+verifies and prepares an installed bundle named by
+`CLACKATOO_CODEX_BACKPORT_DIR`.
 
-The managed-MCP backport replaces `createSessionConfig` and its four call
-sites. Unless native MCP is explicitly allowed, it enumerates the resolved
-configuration layers, disables each native server, disables app connectors,
-and re-enables only the host-supplied servers. The per-session metadata takes
-precedence over the process default, so a side question can disable MCP even
-when the parent permits native configuration. Requested server names remain
-separate from the built-in Clackatoo MCP identity.
-
-`node managed-mcp-test.mjs [prepared-bundle.js]` checks the installed method's
-native-server suppression, requested-server collisions and explicit opt-in.
+When bumping the pin: fetch the new bundle, check each edit still matches and
+still means the same, refresh `session-config.js`, the SHA-256 and the
+lockfile, and re-verify steering, forking at a message, and the mode ids the
+daemon compares (`chat/modes.rs`). Do not loosen the hash check to accommodate
+a different bundle.

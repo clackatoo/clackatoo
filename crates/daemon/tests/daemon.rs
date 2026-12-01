@@ -5270,7 +5270,7 @@ fn a_known_agent_on_path_or_through_npx_runs_and_suggests_its_install_once() {
     assert_eq!(node.state, ChatState::Ready);
     assert_eq!(
         std::fs::read_to_string(&args).unwrap(),
-        "--yes --prefer-offline @agentclientprotocol/codex-acp@2.2.2\n"
+        "--yes --prefer-offline @agentclientprotocol/codex-acp@2.12.1\n"
     );
     // The suggestion waits for nothing: the chat answers meanwhile.
     let question = node.question.expect("a suggestion");
@@ -5323,7 +5323,7 @@ fn a_known_agent_not_installed_is_offered_and_one_installed_is_run_from_there() 
     let question = node.question.unwrap();
     assert!(
         question.title.starts_with(
-            "Codex isn't installed. Install its ACP runtime (@agentclientprotocol/codex-acp@2.2.2)?"
+            "Codex isn't installed. Install its ACP runtime (@agentclientprotocol/codex-acp@2.12.1)?"
         ),
         "{question:?}"
     );
@@ -5349,7 +5349,7 @@ fn a_known_agent_not_installed_is_offered_and_one_installed_is_run_from_there() 
     // Installed, as if npm had put the adapter where clackatoo looks for
     // it: the next message runs it from there.
     let program =
-        (daemon.dir.path()).join("agents/codex-2.2.2+clackatoo.2/codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/clackatoo.js");
+        (daemon.dir.path()).join("agents/codex-2.12.1+clackatoo.1/codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/clackatoo.js");
     script(
         &program,
         &format!("exec {} --codex", fake_agent().display()),
@@ -6845,7 +6845,7 @@ fn a_real_codex_is_installed_and_answers_and_shows_its_commands_output() {
     let chat = client.watch_workspaces().unwrap().list[0].terminals()[0];
     let minute = Duration::from_mins(1);
     let node = wait_for_chat_for(&mut client, chat, minute, |node| node.question.is_some());
-    assert!(node.question.unwrap().title.contains("codex-acp@2.2.2"));
+    assert!(node.question.unwrap().title.contains("codex-acp@2.12.1"));
     answer(&mut client, chat, Some("install".into()));
     wait_for_chat_for(&mut client, chat, 5 * minute, |node| {
         matches!(node.state, ChatState::Ready | ChatState::Failed(_))

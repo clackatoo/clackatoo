@@ -463,7 +463,7 @@ pub(crate) fn client_capabilities(files: bool, tasks: bool) -> Value {
     // that a task was stopped, as words, which would seem a turn of its
     // own, and Codex's its warnings, that it compacted its context, and
     // that its model was rerouted. Asking changes nothing else in either
-    // (codex-acp 2.2.2 reads it in one place, apart from AIR), Gemini
+    // (codex-acp 2.2.2 read it in one place, apart from AIR), Gemini
     // CLI reads only `fs`, and Antigravity takes it. Where it goes keeps
     // what an agent asked for tasks is told the same as before.
     let mut capabilities = json!({
@@ -2457,7 +2457,7 @@ fn forks_at_messages(result: &Value) -> bool {
             Some("0.98.0")
         ) | (
             Some("@agentclientprotocol/codex-acp"),
-            Some("2.2.2" | "2.2.2+clackatoo.1" | "2.2.2+clackatoo.2")
+            Some("2.12.1" | "2.12.1+clackatoo.1")
         )
     )
 }
@@ -2508,7 +2508,7 @@ fn safe_steering(result: &Value) -> bool {
                 Some("0.98.0")
             ) | (
                 Some("@agentclientprotocol/codex-acp"),
-                Some("2.2.2+clackatoo.1" | "2.2.2+clackatoo.2")
+                Some("2.12.1+clackatoo.1")
             )
         )
 }
@@ -2566,12 +2566,14 @@ mod steering_tests {
         assert!(safe_steering(&v));
         v["agentInfo"]["name"] = json!("@agentclientprotocol/codex-acp");
         assert!(!safe_steering(&v));
-        v["agentInfo"]["version"] = json!("2.2.2");
+        v["agentInfo"]["version"] = json!("2.2.2+clackatoo.2");
+        assert!(!safe_steering(&v), "a pin before isn't trusted");
+        v["agentInfo"]["version"] = json!("2.12.1");
         assert!(
             !safe_steering(&v),
-            "unpatched Codex loses idle-turn ownership"
+            "unpatched, it lets the provider's own MCP servers in"
         );
-        v["agentInfo"]["version"] = json!("2.2.2+clackatoo.1");
+        v["agentInfo"]["version"] = json!("2.12.1+clackatoo.1");
         assert!(safe_steering(&v));
         v["_meta"]["steering"]["supported"] = json!(false);
         assert!(!safe_steering(&v));
@@ -2702,8 +2704,9 @@ mod fork_tests {
             let result = initialize("@agentclientprotocol/codex-acp", version, true);
             Forking::said(&result)
         };
-        assert!(codex("2.2.2+clackatoo.1").at_message);
-        assert!(codex("2.2.2").at_message);
+        assert!(codex("2.12.1+clackatoo.1").at_message);
+        assert!(codex("2.12.1").at_message);
+        assert!(!codex("2.2.2+clackatoo.2").at_message);
         assert!(!codex("2.3.0").at_message);
         let unforking = initialize("@agentclientprotocol/claude-agent-acp", "0.98.0", false);
         assert!(!Forking::said(&unforking).at_message);

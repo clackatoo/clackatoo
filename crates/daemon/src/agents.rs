@@ -44,7 +44,7 @@
 //! it starts it again after an upgrade or a crash with no window there,
 //! for a chat opened from a phone as from a desktop, on its own machine.
 
-mod codex_steering;
+mod codex_patch;
 mod subagents;
 
 pub(crate) use subagents::{DEEPEST as DEEPEST_SUBAGENTS, SubagentLimits};
@@ -168,9 +168,9 @@ pub(crate) const KNOWN: &[Known] = &[
         title: "Codex",
         adapter: KnownServer {
             program: "codex-acp",
-            source: locked!("codex", "@agentclientprotocol/codex-acp@2.2.2"),
+            source: locked!("codex", "@agentclientprotocol/codex-acp@2.12.1"),
         },
-        version: codex_steering::VERSION,
+        version: codex_patch::VERSION,
         args: &[],
         size: "450 MB",
         // Codex starts in the mode its own config gives, as it does in a
@@ -403,7 +403,7 @@ impl Known {
     /// bundle; a partial install cannot accidentally enable native steering.
     pub(crate) fn installed_program(&self, dir: &Path) -> PathBuf {
         if self.name == "codex" {
-            codex_steering::program(dir)
+            codex_patch::program(dir)
         } else {
             self.adapter.installed_program(dir)
         }
@@ -420,7 +420,7 @@ impl Known {
     /// patches is what was pinned; for most, there's nothing to.
     fn prepare(&self, dir: &Path) -> std::io::Result<()> {
         if self.name == "codex" {
-            codex_steering::install(dir)
+            codex_patch::install(dir)
         } else {
             Ok(())
         }
@@ -430,7 +430,7 @@ impl Known {
     /// writes afresh rather than taking from an earlier patch level.
     fn prepared(&self, dir: &Path) -> Vec<PathBuf> {
         if self.name == "codex" {
-            codex_steering::outputs(dir).to_vec()
+            codex_patch::outputs(dir).to_vec()
         } else {
             Vec::new()
         }
@@ -440,7 +440,7 @@ impl Known {
     /// it, as an earlier patch level has it too.
     fn original(&self, dir: &Path) -> PathBuf {
         if self.name == "codex" {
-            codex_steering::original(dir)
+            codex_patch::original(dir)
         } else {
             self.adapter.installed_program(dir)
         }
@@ -944,8 +944,8 @@ pub(crate) fn install(dir: &Path, known: &Known, keep: &[PathBuf]) -> Result<(),
 }
 
 /// The directory in `dir` of the latest of `known`'s earlier patch levels
-/// at the same upstream version, as `codex-2.2.2+clackatoo.1` is of
-/// `2.2.2+clackatoo.2`, with npm's install of it whole, if there is one:
+/// at the same upstream version, as `codex-2.12.1+clackatoo.1` is of
+/// `2.12.1+clackatoo.2`, with npm's install of it whole, if there is one:
 /// a build patching the adapter anew prepares it from that (see
 /// [`upgrade`]).
 pub(crate) fn earlier_patch(dir: &Path, known: &Known) -> Option<PathBuf> {
@@ -1427,7 +1427,7 @@ pub(crate) mod tests {
             Start::Ready {
                 command: npx
                     .into_iter()
-                    .chain(["@agentclientprotocol/codex-acp@2.2.2".into()])
+                    .chain(["@agentclientprotocol/codex-acp@2.12.1".into()])
                     .collect(),
                 suggest: Some(codex),
             }
@@ -1653,8 +1653,8 @@ url = "https://mcp.sentry.dev/mcp"
             codex,
             &[&level.to_string(), &(level + 1).to_string()],
         );
-        fs::create_dir_all(dir.path().join("codex-2.2.1+clackatoo.1/codex-acp")).unwrap();
-        fs::create_dir_all(dir.path().join("codex-2.2.2+clackatoo.0")).unwrap();
+        fs::create_dir_all(dir.path().join("codex-2.12.0+clackatoo.1/codex-acp")).unwrap();
+        fs::create_dir_all(dir.path().join("codex-2.12.1+clackatoo.0")).unwrap();
         assert_eq!(earlier_patch(dir.path(), codex), None);
         let older = earlier(dir.path(), codex, &["0", &(level - 1).to_string()]);
         assert_eq!(earlier_patch(dir.path(), codex), Some(older[1].clone()));
@@ -1681,7 +1681,7 @@ url = "https://mcp.sentry.dev/mcp"
         let codex = known("codex").unwrap();
         let spec = config.find("codex").unwrap();
         let from = earlier(&agents, codex, &["1"]).remove(0);
-        let [old_program, old_staged] = codex_steering::outputs(&from);
+        let [old_program, old_staged] = codex_patch::outputs(&from);
         program(&old_program);
         fs::write(&old_staged, "half written").unwrap();
         let link = from.join("codex-acp/node_modules/.bin/codex-acp");
@@ -1704,10 +1704,7 @@ url = "https://mcp.sentry.dev/mcp"
         fs::create_dir_all(staged.join("stale")).unwrap();
         let prepared = |dir: &Path| {
             assert!(!codex.installed_program(dir).exists(), "not carried over");
-            assert!(
-                !codex_steering::outputs(dir)[1].exists(),
-                "not carried over"
-            );
+            assert!(!codex_patch::outputs(dir)[1].exists(), "not carried over");
             fs::write(codex.installed_program(dir), "prepared")
         };
         upgrade_with(&agents, codex, &[from.join("codex-acp")], prepared).unwrap();
@@ -1770,7 +1767,7 @@ url = "https://mcp.sentry.dev/mcp"
             std::env::var_os("CLACKATOO_CODEX_BACKPORT_DIR").expect("adapter install directory");
         let dir = tempfile::tempdir().unwrap();
         let codex = known("codex").unwrap();
-        let earlier = dir.path().join("codex-2.2.2+clackatoo.1");
+        let earlier = dir.path().join("codex-2.12.1+clackatoo.0");
         link_tree(Path::new(&from), &earlier, &[]).unwrap();
         upgrade(dir.path(), codex, &[]).unwrap();
         let program = codex.installed_program(&install_dir(dir.path(), codex));
@@ -1793,11 +1790,11 @@ url = "https://mcp.sentry.dev/mcp"
         }
         assert!(!crate::agent::keeps_mcp_out(
             "@agentclientprotocol/codex-acp",
-            "2.2.2+clackatoo.1"
+            "2.2.2+clackatoo.2"
         ));
         assert!(!crate::agent::keeps_mcp_out(
             "@agentclientprotocol/codex-acp",
-            "2.2.2"
+            "2.12.1"
         ));
     }
 }
