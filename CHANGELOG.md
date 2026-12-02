@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.0 (2026-12-02)
+
+Nothing to note: tests, chores and tidying.
+
 ## 2026.11.51 (2026-11-21)
 
 ### Features
