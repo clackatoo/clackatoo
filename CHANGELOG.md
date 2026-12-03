@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.1 (2026-12-03)
+
+### Fixes
+
+- **agents:** take a Codex mode changed mid-turn at once (57eec86c)
+- **agents:** install a newly pinned adapter in place of one installed before (1469fb98)
+- **agents:** leave tools to the agent and settle steering as a mode switch stops a turn (732f2567)
+
 ## 2026.12.0 (2026-12-02)
 
 Nothing to note: tests, chores and tidying.
