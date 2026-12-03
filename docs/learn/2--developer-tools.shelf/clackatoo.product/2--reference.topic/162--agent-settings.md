@@ -230,12 +230,16 @@ then runs it with `npx`, which needs Node.js. While it runs from `PATH` or
 work offline: Claude Code's takes about 620 MB and Codex's about 450 MB, each
 with its own copy of the agent, installed from a lock file so nothing it
 depends on can change. With none of the three, the chat asks to install it
-before it can start. A new build that moves to a newer adapter asks again, and
-installing it removes the older ones nothing is running from. A build that
-only patches Codex's adapter anew, as `2.2.2+clackatoo.2` does
-`2.2.2+clackatoo.1`, asks nothing: the chat says it's installing while the
-daemon prepares the new one from the one installed, fetching nothing, and
-offers the usual install only if that one isn't the bundle pinned. With
+before it can start. A new build that moves to a newer adapter doesn't ask
+again once you've installed an older one: the chat says it's installing while
+the daemon installs the new one in its place, then starts it, and installing
+it removes the older ones nothing is running from. If that install fails, as
+with no network, the chat goes back to what it would do with none installed,
+running it from `PATH` or `npx`, or offering to install it. A build that
+only patches Codex's adapter anew, as `2.12.1+clackatoo.2` does
+`2.12.1+clackatoo.1`, fetches nothing: the daemon prepares the new one from the
+one installed, and offers the usual install only if that one isn't the bundle
+pinned. With
 provider-managed MCP servers off, as they are by default, Codex never runs from
 `PATH` or `npx`, whose adapter can't keep them out: the chat offers to install
 it instead. An agent, and

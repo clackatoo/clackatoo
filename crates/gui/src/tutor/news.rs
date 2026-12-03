@@ -1721,6 +1721,12 @@ pub(crate) const NEWS: &[News] = &[
         lesson: "agents",
         what: "A Codex mode changed while it works takes effect at once: its turn stops and goes on in the new mode",
     },
+    News {
+        id: "adapter-installed-in-place",
+        date: "2026-12-03",
+        lesson: "agents",
+        what: "An agent adapter you installed is installed again at the new version a release pins, without asking",
+    },
 ];
 
 impl News {

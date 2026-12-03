@@ -300,9 +300,10 @@ pub(crate) enum Start {
         command: Vec<OsString>,
         suggest: Option<&'static Known>,
     },
-    /// An earlier patch level of its adapter is installed: it's prepared
-    /// again at this one, from that, fetching nothing, as the user agreed
-    /// to install it already (see [`upgrade`]).
+    /// Another version of its adapter is installed, which the user agreed
+    /// to install already: the one pinned is installed without asking
+    /// again, from an earlier patch level fetching nothing (see
+    /// [`upgrade`]).
     Upgrade(&'static Known),
     /// Its adapter needs installing first, which clackatoo can do.
     Install(&'static Known),
@@ -594,8 +595,9 @@ impl AgentConfig {
     }
 
     /// What it takes to start `spec`: for a known agent, the first of
-    /// its install, an earlier patch level of it to upgrade, its adapter
-    /// on `PATH`, and `npx` that's there.
+    /// its install, an earlier patch level of it to upgrade, another
+    /// version installed to install this one in its place, its adapter on
+    /// `PATH`, and `npx` that's there.
     pub(crate) fn start(&self, spec: &AgentSpec) -> Start {
         self.starting(spec, true)
     }
@@ -641,6 +643,16 @@ impl AgentConfig {
             } else {
                 known.adapter.installable()
             };
+        // Installed at another version, as before a build that pins a new
+        // one: the user agreed to install it, so this one is, in its place,
+        // rather than upstream's being run through `npx` meanwhile.
+        if upgrades
+            && installable
+            && let Some(dir) = self.dir.as_deref()
+            && earlier_install(dir, known).is_some()
+        {
+            return Start::Upgrade(known);
+        }
         let suggest = installable.then_some(known);
         // An adapter clackatoo patches is upstream's on `PATH` or through
         // `npx`, which can't keep the provider's own MCP servers out: with
@@ -963,18 +975,43 @@ pub(crate) fn earlier_patch(dir: &Path, known: &Known) -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
+/// The directory in `dir` of an install of `known`'s adapter at another
+/// version than the one pinned, whole, if there is one, as
+/// `codex-2.2.2+clackatoo.3` is once a build pins 2.12.1: the user agreed
+/// to install it, so the one pinned is installed without asking (see
+/// [`upgrade`]).
+pub(crate) fn earlier_install(dir: &Path, known: &Known) -> Option<PathBuf> {
+    let prefix = format!("{}-", known.name);
+    let pinned = install_dir(dir, known);
+    (fs::read_dir(dir).into_iter().flatten().flatten())
+        .filter(|other| {
+            (other.file_name().to_str()).is_some_and(|name| {
+                name.strip_prefix(&prefix)
+                    .is_some_and(|version| version.starts_with(|ch: char| ch.is_ascii_digit()))
+            })
+        })
+        .map(|other| other.path())
+        .find(|path| *path != pinned && known.original(path).is_file())
+}
+
 /// Prepares `known`'s adapter at its patch level from an earlier one in
 /// `dir` (see [`earlier_patch`]), with nothing fetched: npm's install of
 /// it is linked into a directory beside it, the patch made there, checking
 /// what it patches is what was pinned, and that put in place at once.
-/// Then removes other versions as [`install`] does, keeping those in
-/// `keep` and those running. Takes a while: it's for a thread of its own.
+/// With no earlier patch level, but another version installed (see
+/// [`earlier_install`]), installs it as [`install`] does. Then removes
+/// other versions as [`install`] does, keeping those in `keep` and those
+/// running. Takes a while: it's for a thread of its own.
 ///
 /// # Errors
 ///
-/// If there's no earlier patch level, or it can't be prepared, as when
-/// it isn't what was pinned: it's then installed as any other.
+/// If there's no other version, or it can't be prepared or installed, as
+/// when it isn't what was pinned: it's then offered to install as any
+/// other, or run as it can be.
 pub(crate) fn upgrade(dir: &Path, known: &Known, keep: &[PathBuf]) -> Result<(), String> {
+    if earlier_patch(dir, known).is_none() && earlier_install(dir, known).is_some() {
+        return install(dir, known, keep);
+    }
     #[cfg(test)]
     if let Some(program) = tests::prepared_in(dir) {
         return upgrade_with(dir, known, keep, |dir| {
@@ -1620,6 +1657,41 @@ url = "https://mcp.sentry.dev/mcp"
         assert_eq!(suggest, known("claude"));
         assert!(!known("claude").unwrap().patched());
         assert!(codex.patched());
+    }
+
+    /// Another version of an adapter installed before, as before a build
+    /// that pins a new one, has the one pinned installed in its place
+    /// without asking: not one npm never finished, nor a directory that's
+    /// no version, nor with no npm to install it, nor once that's failed.
+    #[test]
+    fn another_version_installed_before_has_the_pinned_one_installed_in_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let (agents, bin) = (dir.path().join("agents"), dir.path().join("bin"));
+        let config = AgentConfig {
+            dir: Some(agents.clone()),
+            path: Some(bin.clone().into()),
+            ..AgentConfig::default()
+        };
+        program(&bin.join("npx"));
+        program(&bin.join("npm"));
+        let claude = known("claude").unwrap();
+        let spec = config.find("claude").unwrap();
+        let runs = |start: Start| matches!(start, Start::Ready { .. });
+        assert!(runs(config.start(&spec)));
+        fs::create_dir_all(agents.join("claude-0.97.0")).unwrap();
+        fs::create_dir_all(agents.join("claude-profile/node_modules")).unwrap();
+        assert!(runs(config.start(&spec)));
+        let original = claude.original(&agents.join("claude-0.97.0"));
+        fs::create_dir_all(original.parent().unwrap()).unwrap();
+        fs::write(&original, "bundle").unwrap();
+        assert_eq!(
+            earlier_install(&agents, claude),
+            Some(agents.join("claude-0.97.0"))
+        );
+        assert_eq!(config.start(&spec), Start::Upgrade(claude));
+        assert!(runs(config.starting(&spec, false)));
+        fs::remove_file(bin.join("npm")).unwrap();
+        assert!(runs(config.start(&spec)));
     }
 
     /// The `+clackatoo.N` directories of `name` at `upstream` in `dir`

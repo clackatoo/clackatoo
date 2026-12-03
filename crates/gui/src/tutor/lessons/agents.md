@@ -30,6 +30,8 @@ Try `viw` to select a word, then `aw` to extend it. Brackets, quotes, sentences,
 
 A chat works in the directory a new terminal would start in, and until its first message it says which agent and folder it has, as `Claude Code in ~/project`. Like any pane, it opens in the window's mode, so after `:Agent` it's in normal mode, and says so: `i` starts typing in its box, Enter sends, and Shift+Enter starts a new line.
 
+The first chat with an agent may ask to install its adapter. Once you have, a new release that pins a newer adapter installs it in place of yours without asking: the chat says it's installing, then starts.
+
 If the agent hasn't opened the chat's session after 30 seconds, the chat says so, and what it may be waiting on: most often an MCP server in the agent's config that needs a login. It goes on waiting, and asks whether to keep waiting, which Esc picks, Retry, which starts the agent again, or Stop. Ctrl+C stops it too.
 
 ## Queuing and steering

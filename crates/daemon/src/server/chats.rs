@@ -2833,7 +2833,7 @@ impl Daemon {
         log::info!(
             "installing {name}{}",
             if upgrade {
-                " from an earlier patch level"
+                " in place of the version installed before"
             } else {
                 ""
             }
