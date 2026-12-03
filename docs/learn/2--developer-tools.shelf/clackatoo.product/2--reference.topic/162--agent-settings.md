@@ -298,7 +298,7 @@ mode, in the same turn of the chat, which says so first, as `Switching to Auto
 review: the agent takes a mode only as a turn starts, so this one stops and
 goes on in it.` Codex is told the mode changed, to check what was interrupted
 before repeating it, and that a question it was asking went unanswered, which
-isn't permission. What it was running shows as failed. If the turn finishes
+isn't permission. If the turn finishes
 before it stops, or you stop it meanwhile, it ends as usual, and the next turn
 has the new mode. Choosing another mode while it stops only changes the mode
 it goes on in. Under clackatoo's permission rules, the turn goes on once Codex

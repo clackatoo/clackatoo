@@ -8,7 +8,7 @@
 //! `upgrade.rs`). Claude Code's adapter puts a mode into the turn under
 //! way, so its turns go on as they are.
 
-use clackatoo_protocol::{ChatState, Item, Outcome, ToolStatus};
+use clackatoo_protocol::{ChatState, Item, Outcome};
 
 use super::{Action, Asker, HostedChat, Link, Prompt, SettingKind, modes};
 
@@ -64,6 +64,10 @@ impl HostedChat {
             }
         }
         self.show_question();
+        // Steering on its way is settled as a Stop settles it.
+        if let Some((id, _, _)) = self.user_queue.native {
+            self.steered(id, Err("Stopped before acknowledgment".into()));
+        }
         actions.push(Action::Cancel);
     }
 
@@ -80,19 +84,12 @@ impl HostedChat {
         {
             return false;
         }
-        let Some(index) = self.answering_turn() else {
+        if !self.answering() {
             return false;
-        };
-        // What it was running was stopped with the turn.
-        let turn = &mut self.node.turns[index];
-        for item in &mut turn.items {
-            if let Some(tool) = item.tool_mut()
-                && tool.status == ToolStatus::Running
-            {
-                tool.status = ToolStatus::Failed;
-            }
         }
-        self.patch_turn(index);
+        // What it was running is the agent's to say the end of, as it goes
+        // on: a command left in the background may outlast the stop, and
+        // what's running still as the turn ends fails then.
         (self.asking).retain(|(asker, _)| !matches!(asker, Asker::Agent(_)));
         self.show_question();
         let prompt = Prompt {
