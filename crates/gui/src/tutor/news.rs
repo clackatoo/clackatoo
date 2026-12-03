@@ -1715,6 +1715,12 @@ pub(crate) const NEWS: &[News] = &[
         lesson: "agents",
         what: "Agents can message chats in your other workspaces when you ask them to; one in another project asks you first",
     },
+    News {
+        id: "codex-mode-mid-turn",
+        date: "2026-12-03",
+        lesson: "agents",
+        what: "A Codex mode changed while it works takes effect at once: its turn stops and goes on in the new mode",
+    },
 ];
 
 impl News {

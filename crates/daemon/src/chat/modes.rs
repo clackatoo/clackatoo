@@ -72,6 +72,14 @@ pub(super) fn is_plan(agent: &str, value: &str) -> bool {
     agent == "claude" && value == "plan"
 }
 
+/// Whether `agent` takes a mode only as a turn starts, so one chosen as it
+/// answers changes nothing until the next: Codex's adapter sends Codex
+/// what the mode lets it do with each turn it starts (`runPromptTurn`),
+/// where Claude Code's puts it into the turn under way.
+pub(super) fn takes_mode_as_turns_start(agent: &str) -> bool {
+    agent == "codex"
+}
+
 /// The mode `agent`'s adapter leaves Plan mode for when the user answers
 /// its plan's question with the option `option`: Claude Code's
 /// `exit-plan-*` options (`permissions/effects.js`), with or without a

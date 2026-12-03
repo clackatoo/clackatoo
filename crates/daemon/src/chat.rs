@@ -64,6 +64,7 @@ mod woken;
 use resume::Held;
 mod specialist;
 mod subagent;
+mod switching;
 
 pub(crate) use limits::Limits;
 pub(crate) use outputs::{Feed, NOT_KEPT};
@@ -545,6 +546,10 @@ pub(crate) struct HostedChat {
     /// A Stop may still be waiting for the adapter's cancellation reply.
     /// Such a turn must not be continued by an upgrade.
     stop_requested: bool,
+    /// The mode, by its name, the user chose as the agent answered, for
+    /// which the turn is being stopped to go on in it (see
+    /// `switching.rs`). Not handed over: an upgrade goes on in any mode.
+    switching_to: Option<String>,
     /// The turn that was last stopped, by its uid: what was asked in it
     /// is not allowed by a permission rule after. Not handed over itself:
     /// it's worked out again from what is (see `resume_live`).
@@ -895,6 +900,7 @@ impl HostedChat {
             link: Link::Opening,
             queued: None,
             stop_requested: false,
+            switching_to: None,
             stopped_turn: None,
             stopped_at: None,
             slow: false,
@@ -1513,6 +1519,7 @@ impl HostedChat {
             return;
         }
         if self.set_value(&setting, &value) {
+            let changed = was.as_ref().is_some_and(|was| *was != value);
             if let Some(was) = was {
                 self.permission_confirmed = false;
                 self.mode_chosen(&was, &value);
@@ -1521,7 +1528,12 @@ impl HostedChat {
             self.chosen.push((setting.clone(), value.clone()));
             if self.link == Link::Open {
                 self.asked(&setting);
-                actions.push(Action::Set { setting, value });
+                let at = actions.len();
+                if changed {
+                    self.mode_chosen_mid_turn(&value, actions);
+                }
+                // Before the stop, so the agent has it as it stops.
+                actions.insert(at, Action::Set { setting, value });
             }
         }
     }
@@ -1601,6 +1613,7 @@ impl HostedChat {
         actions: &mut Vec<Action>,
     ) {
         self.stop_requested = false;
+        self.switching_to = None;
         // A session slow to open still is: what says so stays until it
         // comes, or isn't waited for.
         if !self.slow {
@@ -2791,6 +2804,9 @@ impl HostedChat {
             if self.node.notice.as_deref() == Some(facts::failure_notice(why).as_str()) {
                 self.set_notice(None);
             }
+        }
+        if self.go_on_in_new_mode(&outcome) {
+            return;
         }
         if !matches!(outcome, Outcome::Done) {
             self.pause_queue(true);
@@ -8167,6 +8183,105 @@ pub(crate) mod tests {
         chat.switch(&claude, None, None, handoff::BUDGET);
         let carried = chat.carry.as_ref().and_then(|carry| carry.mode.as_ref());
         assert_eq!(carried.map(|mode| mode.value.as_str()), Some("read-only"));
+    }
+
+    /// A Codex chat in `mode`, answering a message.
+    fn codex_answering(mode: &str) -> HostedChat {
+        let mut chat = chat_with("codex");
+        chat.connected(Opened {
+            session: "s".into(),
+            settings: Some(serde_json::from_str(&codex_modes(mode, false)).unwrap()),
+        });
+        send(&mut chat, "work");
+        chat
+    }
+
+    fn set_mode(chat: &mut HostedChat, value: &str) -> Vec<Action> {
+        chat.act(ChatAction::Set {
+            setting: "mode".into(),
+            value: value.into(),
+        })
+    }
+
+    #[test]
+    fn a_codex_mode_chosen_mid_turn_stops_the_turn_and_goes_on_in_it() {
+        let mut chat = codex_answering("read-only");
+        assert_eq!(
+            set_mode(&mut chat, "agent"),
+            [pair_action("mode", "agent"), Action::Cancel]
+        );
+        options_answered(&mut chat, &codex_modes("agent", false));
+        let turns = chat.node.turns.len();
+        chat.answered(Ok(StopReason::Cancelled));
+        assert!(chat.answering(), "the turn goes on");
+        assert_eq!(chat.node.turns.len(), turns, "in the same turn");
+        let going_on = chat.take_put_back();
+        assert!(
+            matches!(&going_on[..], [Action::Prompt(prompt)] if prompt.text.contains("changed your mode")),
+            "{going_on:?}"
+        );
+        let said = (chat.node.turns.last().unwrap().items.iter())
+            .any(|item| matches!(item, Item::Other(said) if said.starts_with("Switching to Auto review")));
+        assert!(said, "the turn says why");
+        // Once it ends, it's over: the next turn is in the mode already.
+        chat.answered(Ok(StopReason::EndTurn));
+        assert!(!chat.answering());
+        assert!(chat.take_put_back().is_empty());
+    }
+
+    #[test]
+    fn a_codex_turn_that_ends_or_is_stopped_before_switching_just_ends() {
+        let mut chat = codex_answering("read-only");
+        set_mode(&mut chat, "agent");
+        chat.answered(Ok(StopReason::EndTurn));
+        assert!(!chat.answering());
+        assert!(chat.take_put_back().is_empty());
+
+        let mut chat = codex_answering("read-only");
+        set_mode(&mut chat, "agent");
+        chat.act(ChatAction::Stop);
+        chat.answered(Ok(StopReason::Cancelled));
+        assert!(!chat.answering(), "the user's stop stands");
+        assert!(chat.take_put_back().is_empty());
+    }
+
+    #[test]
+    fn a_second_mode_chosen_while_switching_stops_the_turn_once() {
+        let mut chat = codex_answering("read-only");
+        set_mode(&mut chat, "agent");
+        assert_eq!(
+            set_mode(&mut chat, "agent-full-access"),
+            [pair_action("mode", "agent-full-access")]
+        );
+    }
+
+    #[test]
+    fn modes_are_switched_without_stopping_where_the_agent_takes_them_at_once() {
+        // Idle: the next turn has it.
+        let mut chat = chat_with("codex");
+        chat.connected(Opened {
+            session: "s".into(),
+            settings: Some(serde_json::from_str(&codex_modes("read-only", false)).unwrap()),
+        });
+        assert_eq!(set_mode(&mut chat, "agent"), [pair_action("mode", "agent")]);
+        // Claude Code's adapter puts it into the turn under way.
+        let mut chat = chat_with("claude");
+        chat.connected(Opened {
+            session: "s".into(),
+            settings: Some(serde_json::from_str(&claude_modes("default")).unwrap()),
+        });
+        send(&mut chat, "work");
+        assert_eq!(
+            set_mode(&mut chat, "acceptEdits"),
+            [pair_action("mode", "acceptEdits")]
+        );
+    }
+
+    fn pair_action(setting: &str, value: &str) -> Action {
+        Action::Set {
+            setting: setting.into(),
+            value: value.into(),
+        }
     }
 
     #[test]

@@ -3983,6 +3983,36 @@ fn a_chat_shows_its_agent_trying_again_until_it_goes_on_or_stops() {
 }
 
 #[test]
+fn a_codex_mode_chosen_mid_turn_stops_the_turn_and_it_goes_on_in_the_new_mode() {
+    let daemon = with_fake_codex(&[]);
+    let mut client = daemon.client();
+    let (codex, _) = start_chat_with(&mut client, "codex");
+    start_turn(&mut client, codex, "wait");
+    client
+        .chat(
+            codex,
+            ChatAction::Set {
+                setting: "mode".into(),
+                value: "agent-full-access".into(),
+            },
+        )
+        .unwrap();
+    let node = wait_for_chat(&mut client, codex, |node| last_outcome(node).is_some());
+    // One turn, stopped and gone on with, which finished.
+    assert_eq!(node.turns.len(), 1);
+    assert_eq!(last_outcome(&node), Some(&Outcome::Done));
+    let said = (node.turns[0].items.iter()).any(
+        |item| matches!(item, Item::Other(said) if said.starts_with("Switching to Full access")),
+    );
+    assert!(said, "{:#?}", node.turns[0].items);
+    assert!(
+        last_words(&node).contains("changed your mode"),
+        "{}",
+        last_words(&node)
+    );
+}
+
+#[test]
 fn a_failed_message_is_sent_again_as_a_turn_of_its_own_and_only_a_failed_one() {
     let daemon = TestDaemon::start();
     let mut client = daemon.client();

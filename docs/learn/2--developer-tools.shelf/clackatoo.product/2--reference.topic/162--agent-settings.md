@@ -286,6 +286,21 @@ from Read-only, which asks before every change, through Workspace access and
 Auto review to Full access, and its model and reasoning effort at the lower
 left. A new Codex chat starts in the mode Codex's own config gives.
 
+Codex takes its mode only as a turn starts: its adapter sends Codex what the
+mode lets it do, as when to ask and how far its sandbox reaches, with each
+turn, and steering joins the turn under way. So a mode you choose while Codex
+works takes effect at once by stopping the turn and carrying it on in the new
+mode, in the same turn of the chat, which says so first, as `Switching to Auto
+review: the agent takes a mode only as a turn starts, so this one stops and
+goes on in it.` Codex is told the mode changed, to check what was interrupted
+before repeating it, and that a question it was asking went unanswered, which
+isn't permission. What it was running shows as failed. If the turn finishes
+before it stops, or you stop it meanwhile, it ends as usual, and the next turn
+has the new mode. Choosing another mode while it stops only changes the mode
+it goes on in. Under clackatoo's permission rules, the turn goes on once Codex
+says it's in the new mode. Claude Code takes a new mode in the turn under way,
+so its turns just go on.
+
 Codex's Plan mode is in the permissions menu too, under its mode, as Default
 or Plan, and its `/plan` turns it on as in a terminal. While it's on, the
 control under the box says so first, as `Plan · Auto review`, and Codex plans

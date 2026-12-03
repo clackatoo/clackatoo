@@ -1462,6 +1462,11 @@ impl Daemon {
             return false;
         };
         chat.answered_by(result, login.as_ref());
+        // A turn stopped to go on in the mode the user chose goes on.
+        let going_on = chat.take_put_back();
+        if !going_on.is_empty() {
+            self.act(terminal, going_on);
+        }
         if self
             .agents
             .usage
